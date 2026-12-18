@@ -1,0 +1,22 @@
+{
+  "name": "jev-hilbert",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Find one logo among 1,461 icons with a few calls to a vision model, by searching along a Hilbert curve. The search logic is a 5.7 KB WebAssembly module.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"hilbert/tests/*.test.mjs\"",
+    "find": "node hilbert/run.mjs",
+    "demo": "node demo/serve.mjs",
+    "build:wasm": "node scripts/build-wasm.mjs"
+  },
+  "dependencies": {
+    "@typesafe-ai/sdk": "^0.7.0",
+    "sharp": "^0.35.6",
+    "three": "^0.187.0",
+    "wabt": "^1.0.39"
+  },
+  "engines": {
+    "node": ">=22.24.0 <23 || >=24.24.0 <25 || >=26.15.1"
+  }
+}

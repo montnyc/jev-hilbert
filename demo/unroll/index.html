@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jev-hilbert replay</title>
+<script type="importmap">
+{"imports": {"three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/"}}
+</script>
+<style>
+  /* Type sizes: 104 display, 64 heading, 44 number, 30 body, 22 label.
+     Layout: margins 104 left and right, 96 top. Text lives in the zone x < 760, y < 330; the scene keeps out of it.
+     The replay line lives in its own band, y > 1000. */
+  :root {
+    --bg: #07050a;
+    --ink: #fbf4f8;
+    --ink-2: #dcc8d3;
+    --ink-3: #b8a2ae;
+    --pink: #ff2d8f;
+    --pink-2: #ff7ab8;
+    --line: rgba(255, 255, 255, .22);
+    --font: Helvetica, Arial, sans-serif;
+    --m: 104px;
+    --top: 96px;
+  }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-family: var(--font); color: var(--ink); }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; background: var(--bg); overflow: hidden; }
+  #gl { position: absolute; inset: 0; width: 1920px; height: 1080px; display: block; }
+  #hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
+  #hud > * { position: absolute; opacity: 0; visibility: hidden; }
+  #svg { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
+
+  .cap { left: var(--m); top: var(--top); width: 1100px; }
+  .cap h1 { margin: 0; font-size: 64px; line-height: 1.04; font-weight: 650; letter-spacing: -0.028em; }
+  .cap h1.xl { font-size: 104px; line-height: 0.98; letter-spacing: -0.04em; }
+  .cap .sub { margin-top: 18px; font-size: 30px; line-height: 1.3; color: var(--ink-2); letter-spacing: -0.01em; }
+  .pinkword { color: var(--pink-2); }
+  .cap h1, .callhead h2, #card h1 { text-wrap: balance; }
+  .cap .sub, .callhead .sub { text-wrap: pretty; }
+
+  #ref { left: 1656px; top: var(--top); width: 160px; text-align: center; }
+  #ref img { width: 160px; height: 160px; border-radius: 24px; display: block; margin-bottom: 12px; }
+  #ref span { font-size: 22px; color: var(--ink-2); white-space: nowrap; }
+
+  #level { left: var(--m); top: 270px; font-size: 22px; color: var(--ink-2); }
+  #level b { color: var(--ink); font-size: 44px; font-weight: 600; margin: 0 6px 0 10px; vertical-align: -6px; }
+
+  .tag { font-size: 22px; color: var(--ink); white-space: nowrap; }
+  .tag .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--pink); margin-right: 10px; vertical-align: 2px; }
+  .axis { font-size: 22px; color: var(--ink-2); text-align: right; width: 150px; white-space: nowrap; }
+  .axis.start { color: var(--ink); }
+
+  .callhead { left: var(--m); top: var(--top); width: 560px; }
+  .callhead h2 { margin: 0; font-size: 64px; font-weight: 650; letter-spacing: -0.028em; line-height: 1; }
+  .callhead h2 i { font-style: normal; color: var(--ink-3); font-weight: 500; }
+  .callhead .sub { margin-top: 16px; font-size: 30px; color: var(--ink-2); line-height: 1.28; width: 520px; }
+
+  #jev { left: 860px; top: 104px; width: 200px; height: 72px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55);
+    background: #0d0a10; display: grid; place-items: center; font-size: 30px; font-weight: 650; }
+  #jevq { left: 960px; top: 196px; font-size: 22px; color: var(--ink-2); white-space: nowrap; }
+  #logotag { left: 1150px; top: 176px; font-size: 22px; color: var(--ink-2); }
+
+  .panel { left: 1456px; top: var(--top); width: 360px; }
+  .panel .ph { font-size: 22px; color: var(--ink-2); margin-bottom: 8px; }
+  .row { display: flex; align-items: center; gap: 16px; height: 64px; margin-bottom: 8px; }
+  .row img { width: 64px; height: 64px; object-fit: contain; border-radius: 8px; box-shadow: 0 0 0 1px var(--line); background: #000; flex: none; }
+  .row .none { width: 64px; height: 64px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--line); flex: none; }
+  .row .pct { font-size: 44px; font-weight: 650; letter-spacing: -0.03em; width: 96px; flex: none; }
+  .row .lab { font-size: 22px; color: var(--ink-2); line-height: 1.2; white-space: nowrap; }
+  .row.lead .pct { color: var(--pink-2); }
+
+  .callout { width: 400px; }
+  .callout img { display: block; height: 300px; width: 400px; object-fit: contain; transform-origin: 0 0; }
+  .callout .cl { margin-top: 12px; font-size: 22px; color: var(--ink-2); }
+  .callout .cv { font-size: 44px; font-weight: 650; letter-spacing: -0.03em; }
+
+  #card { left: 1060px; top: var(--top); width: 756px; }
+  #card h1 { margin: 0 0 40px; font-size: 104px; font-weight: 650; letter-spacing: -0.045em; line-height: 1; }
+  #card .grid { display: grid; grid-template-columns: 1fr 1fr; row-gap: 30px; column-gap: 40px; }
+  #card .v { font-size: 64px; font-weight: 650; letter-spacing: -0.035em; line-height: 1; }
+  #card .v.pinkword { color: var(--pink-2); }
+  #card .k { font-size: 22px; color: var(--ink-2); margin-top: 8px; }
+  #card .meter { position: relative; height: 6px; margin-top: 16px; border-radius: 3px; background: rgba(255,255,255,.16); width: 300px; }
+  #card .meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--pink-2); }
+  #card .meter b { position: absolute; top: -7px; width: 2px; height: 20px; background: var(--ink); }
+  #card .rule { margin-top: 30px; font-size: 22px; color: var(--ink); }
+  #card .saw { display: flex; gap: 20px; margin-top: 30px; }
+  #card figure { margin: 0; }
+  #card figure img { width: 128px; height: 128px; object-fit: contain; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); background: #000; display: block; }
+  #card figcaption { font-size: 22px; color: var(--ink-2); margin-top: 10px; }
+  #card .loc { margin-top: 26px; font-size: 22px; color: var(--ink-3); line-height: 1.35; }
+
+  #cardbg { position: absolute; top: 0; bottom: 0; left: 940px; right: 0; pointer-events: none; opacity: 0;
+    background: linear-gradient(to right, rgba(7,5,10,0) 0, var(--bg) 80px, var(--bg) 100%); }
+  #band { position: absolute; left: 0; right: 0; bottom: 0; height: 110px; pointer-events: none;
+    background: linear-gradient(to top, var(--bg) 0, var(--bg) 62%, rgba(7,5,10,0) 100%); }
+  #replay { position: absolute; left: var(--m); bottom: 32px; font-size: 22px; color: var(--ink-2); }
+  #replay b { color: var(--ink); font-weight: 500; }
+
+  #play { position: absolute; right: var(--m); bottom: 22px; width: 44px; height: 44px; border-radius: 12px; border: 0; padding: 0;
+    background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); color: var(--ink); cursor: pointer;
+    display: grid; place-items: center; }
+  #play:hover { background: rgba(255,255,255,.14); }
+  #play:focus-visible { outline: 2px solid var(--pink-2); outline-offset: 3px; }
+  #play svg { width: 18px; height: 18px; fill: currentColor; }
+  #play[hidden] { display: none; }
+
+  /* 4:5 portrait cut (?fmt=4x5), 1080 x 1350, for small portrait screens.
+     Type sizes: 120 display, 76 heading, 54 number, 40 body, 30 label. Margins 64; text zone y < 450; replay line y > 1290. */
+  body.p45 { --m: 64px; --top: 64px; }
+  .p45 .cap { width: 952px; }
+  .p45 #cap-intro { width: 730px; }
+  .p45 .cap h1 { font-size: 76px; }
+  .p45 .cap h1.xl { font-size: 120px; }
+  .p45 .cap .sub { font-size: 40px; }
+  .p45 #ref { left: 832px; }
+  .p45 #ref span { font-size: 30px; }
+  .p45 #level { top: 250px; font-size: 30px; }
+  .p45 #level b { font-size: 54px; }
+  .p45 .tag, .p45 .axis { font-size: 32px; }
+  .p45 .tag { text-shadow: 0 0 6px #07050a, 0 0 12px #07050a; }
+  .p45 .axis { width: 150px; }
+  .p45 .callhead { width: 470px; }
+  .p45 .callhead h2 { font-size: 76px; }
+  .p45 .callhead .sub { font-size: 40px; width: 470px; }
+  .p45 #jev { left: 440px; top: 380px; }
+  .p45 #jevq { left: 540px; top: 466px; font-size: 30px; }
+  .p45 #logotag { left: 700px; top: 340px; font-size: 30px; }
+  .p45 .panel { left: 552px; width: 464px; }
+  .p45 .panel .ph { font-size: 30px; }
+  .p45 .row { height: 72px; }
+  .p45 .row img, .p45 .row .none { width: 72px; height: 72px; }
+  .p45 .row .pct { font-size: 54px; width: 130px; }
+  .p45 .row .lab { font-size: 30px; }
+  .p45 .callout { width: 320px; }
+  .p45 .callout img { width: 320px; height: 240px; }
+  .p45 .callout .cl { font-size: 30px; white-space: nowrap; color: var(--ink); }
+  .p45 .callout .cl, .p45 .callout .cv { text-shadow: 0 0 4px #07050a, 0 0 10px #07050a, 0 0 18px #07050a; } /* readable over gridlines */
+  .p45 .tag.flip .dot { float: right; margin: 13px 0 0 10px; }
+  .p45 .callout .cv { font-size: 54px; white-space: nowrap; }
+  .p45 #card { left: var(--m); top: 470px; width: 952px; }
+  .p45 #card h1 { font-size: 104px; margin-bottom: 30px; }
+  .p45 #card .grid { row-gap: 26px; }
+  .p45 #card .v { font-size: 64px; }
+  .p45 #card .k, .p45 #card .rule, .p45 #card figcaption { font-size: 30px; }
+  .p45 #card .loc { font-size: 28px; margin-top: 22px; }
+  .p45 #card .rule, .p45 #card .saw { margin-top: 26px; }
+  .p45 #card .meter { width: 400px; }
+  .p45 #card figure img { width: 112px; height: 112px; }
+  .p45 #card .saw { gap: 48px; }
+  .p45 #cardbg { left: 0; top: 0; background: linear-gradient(to bottom, rgba(7,5,10,0) 0, rgba(7,5,10,0) 390px, var(--bg) 450px, var(--bg) 100%); }
+  .p45 #band { height: 120px; }
+  .p45 #replay { font-size: 24px; bottom: 30px; }
+
+  #err { position: fixed; inset: 0; display: none; place-content: center; padding: 64px; background: #07050a; color: #ff6aa9;
+    font: 600 44px/1.25 var(--font); text-align: center; white-space: pre-wrap; z-index: 10; }
+  #err small { display: block; margin-top: 24px; font-size: 22px; color: #dcc8d3; font-weight: 400; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div id="cardbg"></div>
+  <svg id="svg" viewBox="0 0 1920 1080" aria-hidden="true"></svg>
+  <div id="hud"></div>
+  <div id="band"></div>
+  <div id="replay">Replay of a recorded live run. Decisions made by <b>hilbert.wasm</b> in your browser.</div>
+  <button id="play" type="button" aria-label="Pause" hidden>
+    <svg viewBox="0 0 18 18" aria-hidden="true"><path id="play-icon" d="M4 2h3.5v14H4zM10.5 2H14v14h-3.5z"/></svg>
+  </button>
+</div>
+<div id="err"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
